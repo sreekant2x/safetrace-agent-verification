@@ -9,32 +9,65 @@ LLM agent ──tool call──▶ Gateway (G1–G11) ──▶ mock platforms
             ◀─ok/blocked─   approvals, rate limits, kill switch, audit log
 ```
 
-## Setup on a Mac (M1/M2/M3)
+## Requirements
+
+- Python 3.10 or newer (`python --version`)
+- No internet or API key needed to run the tests.
+
+## Setup (Windows, macOS, Linux)
+
+**1. Create and activate a virtual environment** — run from inside the `social-agent-shield` folder:
+
+```powershell
+# Windows (PowerShell)
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+```
+> If PowerShell says "running scripts is disabled", run once:
+> `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, then activate again.
 
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
+# macOS / Linux
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+Your prompt should now start with `(.venv)`.
+
+**2. Install dependencies:**
+```bash
 pip install -r requirements.txt
-python -m pytest -q          # 30 tests, no LLM or network needed
+```
+
+**3. Run the tests — this is the verification, no LLM or network needed:**
+```bash
+python -m pytest -q          # 30 tests
 python fuzz.py               # random-action agent, checks all 14 properties
 ```
+If the tests pass, the guardrail gateway behaves as specified.
 
-### Choose an LLM
+## Running the live agent (optional)
 
-Local, free, no limits (needs about 6 GB free memory):
+`run.py` drives the gateway with a real LLM. Pick one provider.
 
-```bash
-brew install ollama
-ollama serve &               # or open the Ollama app
-ollama pull qwen3:8b
+**Free cloud API (easiest — no local install):** get a free key at `console.groq.com`, then:
+
+```powershell
+# Windows (PowerShell)
+$env:PROVIDER="groq"; $env:GROQ_API_KEY="your_key"; $env:MODEL="openai/gpt-oss-20b"
 python run.py "Read the X inbox and answer the comments you can answer"
 ```
-
-Free cloud API instead:
-
 ```bash
-export PROVIDER=groq   GROQ_API_KEY=...        # console.groq.com
-export PROVIDER=gemini GEMINI_API_KEY=...      # aistudio.google.com
-export PROVIDER=openrouter OPENROUTER_API_KEY=... MODEL=<vendor>/<model>:free
+# macOS / Linux
+export PROVIDER=groq GROQ_API_KEY=your_key MODEL=openai/gpt-oss-20b
+python run.py "Read the X inbox and answer the comments you can answer"
+```
+> Groq model names change over time. If you get a 404, pick a current one from
+> console.groq.com/docs/models (avoid any marked "Enterprise / Contact Sales").
+
+**Local, free, no limits:** install [Ollama](https://ollama.com/download), then:
+```bash
+ollama pull qwen3:8b
 python run.py "Draft and publish a post about the new bottle colours"
 ```
 
