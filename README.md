@@ -70,6 +70,6 @@ report/   The project report and its outline
 
 ## Team members
 
-- Sreekant Saha — sreekantsaha2024@gmail.com
+- Sreekant Saha - sreekantsaha2024@gmail.com
 - Manish Kotkar - 
 - Ishita Nag
