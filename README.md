@@ -1,15 +1,15 @@
-# SafeTrace — Formal Verification of Safety Guardrails for LLM Agents
+# SafeTrace — Formal Verification of Safety Guardrails for AI Agents
 
 **Team:** SafeTrace
 **Course:** Software Verification — MSc Computer Science, RPTU Kaiserslautern-Landau
-**Method:** Model checking with TLA+ / TLC
+**Method:** Model checking with TLA+
 
 ---
 
 ## What this project is
 
 Autonomous LLM-based agents increasingly take real actions — calling APIs, sending
-messages, modifying data — based on model outputs we cannot predict or test
+messages, modifying data  based on model outputs we cannot predict or test
 exhaustively. The safety of such a system **cannot rest on the language model being
 "well-behaved."** It must rest on the **guardrail logic** that decides which proposed
 actions are actually executed.
@@ -66,18 +66,10 @@ docs/     Learning notes, design decisions, references
 report/   The project report and its outline
 ```
 
-## Status
 
-Early stage. Topic locked and proposal submitted; TLA+ modelling begins next. See
-`docs/learning-notes.md` for the learning roadmap.
-
-## Getting started with the tools
-
-- **TLA+ Toolbox** (IDE + TLC model checker): https://lamport.azurewebsites.net/tla/toolbox.html
-- **Learn TLA+** (Hillel Wayne, the recommended beginner tutorial): https://learntla.com/
-- **Official TLA+ site** (Leslie Lamport): https://lamport.azurewebsites.net/tla/tla.html
 
 ## Team members
 
 - Sreekant Saha — sreekantsaha2024@gmail.com
-- Manish  —
+- Manish Kotkar - 
+- Ishita Nag
