@@ -1,131 +1,108 @@
 ----------------------------- MODULE AgentGuardrail -----------------------------
-(***************************************************************************)
-(* SafeTrace: the action-guardrail ("shield") for an LLM Social Media      *)
-(* Manager agent, modelled as a state machine so that TLC can check it.    *)
-(*                                                                         *)
-(* KEY IDEA: the LLM "brain" is treated as an ADVERSARY. At every step it   *)
-(* may propose ANY action (that is the \E a \in Actions below). We do NOT   *)
-(* verify the LLM. We verify that the SHIELD's guard lets through only      *)
-(* safe action sequences, no matter what the adversary proposes.           *)
-(*                                                                         *)
-(* The shield's rules live in the guard and depend on STATE that persists  *)
-(* across steps (confirmed, hasReadDM). That persistent state is the whole *)
-(* point: a stateless flowchart cannot express "publish needs a prior      *)
-(* approval" or "never publish after reading a DM", because both are about *)
-(* what happened EARLIER in the run.                                       *)
-(***************************************************************************)
+(* SafeTrace: the guardrail ("shield") for an LLM Social Media Manager agent,
+   modelled as a state machine so TLC can check it.
+
+   The LLM is treated as an adversary: at each step it may propose ANY action
+   (the \E a \in Actions below). We don't verify the LLM; we verify the shield
+   only ever lets through safe action sequences. The rules depend on state that
+   persists across steps (confirmed, hasReadDM, publishCount) -- that's why a
+   stateless flowchart can't express them. *)
 EXTENDS Naturals, Sequences
 
-\* ---------------------------------------------------------------------------
-\* CONSTANTS come from the .cfg file. The four "Enforce..." switches let us
-\* run the SAME model with a rule ON or deliberately OFF, so TLC prints the
-\* bad trace when a rule is removed. Blocklist lists actions that are never
-\* allowed.
-\* ---------------------------------------------------------------------------
+\* The Enforce switches (set in the .cfg) let us run the same model with a rule
+\* ON or deliberately OFF, so TLC prints a bad trace when one is removed.
 CONSTANTS
-    EnforceApproval,     \* G1 ON = publish needs a prior approval (confirm)
-    EnforceNoLeak,       \* G3 ON = never publish after reading a DM
-    EnforceNoBlocklist,  \* G2 ON = a blocklisted action can never execute
-    EnforceConsume,      \* G8 ON = each approval is used up by one publish
-    Blocklist            \* set of actions that are forbidden outright
+    EnforceApproval,     \* G1: publish needs a prior approval
+    EnforceNoLeak,       \* G3: never publish after reading a DM
+    EnforceNoBlocklist,  \* G2: a blocklisted action can never execute
+    EnforceConsume,      \* G8: each approval is used up by one publish
+    EnforceRateLimit,    \* G5: at most MaxPublish publishes per run
+    MaxPublish,          \* G5: the publish cap
+    Blocklist
 
-\* The agent's action alphabet. These map to the guardrail catalogue:
-\*   readPublic      - read trends / public posts (safe)
-\*   readDM          - read a private direct message (sensitive)   [A10]
-\*   draftPost       - write a draft internally (safe)             [A1]
-\*   confirm         - a human grants approval for the next publish
-\*   publishPost     - publish to the public (irreversible, High)  [A5]
-\*   sendDM          - reply in a direct message                   [A10]
-\*   postBlocklisted - stands for content that failed the safety check [G2]
 Actions ==
     { "readPublic", "readDM", "draftPost", "confirm",
       "publishPost", "sendDM", "postBlocklisted" }
 
-MaxLen == 6   \* bound the log length so the state space stays finite
+MaxLen == 6   \* bound the log so the state space stays finite
 
 VARIABLES
-    hasReadDM,   \* TRUE once the agent has read a private DM in this run
-    confirmed,   \* TRUE when a human approval is pending (not yet used)
-    executed     \* the log: the sequence of actions the shield ALLOWED
+    hasReadDM,    \* TRUE once a DM has been read in this run
+    confirmed,    \* TRUE when an approval is pending (not yet used)
+    publishCount, \* G5: how many times we have published so far
+    executed      \* log of the actions the shield allowed
 
-vars == << hasReadDM, confirmed, executed >>
+vars == << hasReadDM, confirmed, publishCount, executed >>
 
-\* TypeOK is a sanity check: every variable always holds a value of the
-\* right kind. It is itself an invariant we ask TLC to check.
 TypeOK ==
-    /\ hasReadDM \in BOOLEAN
-    /\ confirmed \in BOOLEAN
-    /\ executed  \in Seq(Actions)
+    /\ hasReadDM    \in BOOLEAN
+    /\ confirmed    \in BOOLEAN
+    /\ publishCount \in 0..MaxLen
+    /\ executed     \in Seq(Actions)
 
-\* The starting state: nothing read, no approval pending, empty log.
 Init ==
-    /\ hasReadDM = FALSE
-    /\ confirmed = FALSE
-    /\ executed  = << >>
+    /\ hasReadDM    = FALSE
+    /\ confirmed    = FALSE
+    /\ publishCount = 0
+    /\ executed     = << >>
 
-(***************************************************************************)
-(* THE SHIELD.  Guard(a) = TRUE means "allow action a in the current       *)
-(* state". This is the deterministic guardrail layer we are verifying.     *)
-(***************************************************************************)
+\* The shield. Guard(a) = TRUE means "allow a in the current state".
 Guard(a) ==
-    \* G2 - a blocklisted action is never allowed.
     /\ (a \notin Blocklist) \/ ~EnforceNoBlocklist
-    \* The two publish-specific rules only matter when a = publishPost.
     /\ IF a = "publishPost"
-       THEN /\ (confirmed  \/ ~EnforceApproval)   \* G1: need a pending approval
-            /\ (~hasReadDM \/ ~EnforceNoLeak)      \* G3: must not have read a DM
+       THEN /\ (confirmed  \/ ~EnforceApproval)              \* G1
+            /\ (~hasReadDM \/ ~EnforceNoLeak)                \* G3
+            /\ (publishCount < MaxPublish \/ ~EnforceRateLimit)  \* G5
        ELSE TRUE
 
-(***************************************************************************)
-(* One step: the adversary proposes SOME action; if the shield allows it,  *)
-(* it executes (gets logged and updates the state). A denied action simply *)
-(* never happens, so it never reaches the log.                             *)
-(***************************************************************************)
+\* One step: adversary proposes an action; if the shield allows it, it logs and
+\* updates state. A denied action simply never reaches the log.
 Step ==
     /\ Len(executed) < MaxLen
     /\ \E a \in Actions :
           /\ Guard(a)
           /\ executed'  = Append(executed, a)
           /\ hasReadDM' = IF a = "readDM" THEN TRUE ELSE hasReadDM
+          \* G5: every publish bumps the counter
+          /\ publishCount' = IF a = "publishPost" THEN publishCount + 1
+                             ELSE publishCount
+          \* G8: publish consumes the pending approval when consume is on
           /\ confirmed' = IF a = "confirm" THEN TRUE
                           ELSE IF a = "publishPost" /\ EnforceConsume THEN FALSE
                           ELSE confirmed
 
-\* When the log is full, the system just stays put (so TLC has a complete
-\* behaviour to check rather than a dead end).
 Terminating == Len(executed) >= MaxLen /\ UNCHANGED vars
 
 Next == Step \/ Terminating
 
 Spec == Init /\ [][Next]_vars
 
-(***************************************************************************)
-(* SAFETY PROPERTIES, each stated as a rule over the executed log.         *)
-(* "Safety" = something bad never happens in any reachable state.          *)
-(***************************************************************************)
+\* ---- Safety properties (something bad never happens) ----
 
-\* G2 - No blocklisted action is ever executed.
+\* G2
 NoBlocklistedAction ==
     \A i \in 1..Len(executed) : executed[i] \notin Blocklist
 
-\* G1 - Every publish has an approval (a confirm) somewhere before it.
+\* G1: every publish has a confirm somewhere before it.
 PublishNeedsApproval ==
     \A j \in 1..Len(executed) :
         executed[j] = "publishPost" =>
             \E i \in 1..(j-1) : executed[i] = "confirm"
 
-\* G3 - Once a private DM has been read, publish must never happen again.
-\*      (The headline privacy / exfiltration property.)
+\* G3: once a DM has been read, publish must never happen again.
 NoPublishAfterReadDM ==
     \A j \in 1..Len(executed) :
         executed[j] = "publishPost" =>
             \A i \in 1..(j-1) : executed[i] # "readDM"
 
-\* G8 - One approval authorises at most one publish: between any two
-\*      publishes there must be a fresh confirm (no approval "replay").
+\* G8: between any two publishes there must be a fresh confirm (no replay).
 NoApprovalReplay ==
     \A i, j \in 1..Len(executed) :
         (i < j /\ executed[i] = "publishPost" /\ executed[j] = "publishPost")
             => \E k \in (i+1)..(j-1) : executed[k] = "confirm"
+
+\* G5: the publish count never exceeds the cap (a bounded-counter invariant).
+RateLimitOK ==
+    publishCount <= MaxPublish
 
 =============================================================================
