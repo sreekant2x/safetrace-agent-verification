@@ -68,6 +68,8 @@ report/   The project report and its outline
 
 [![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/sreekant2x/safetrace-agent-verification?utm_source=readme&utm_medium=badge)
 
+[![Architecture diagram of sreekant2x/safetrace-agent-verification](https://gitdiagram.com/sreekant2x/safetrace-agent-verification/diagram.png)](https://gitdiagram.com/sreekant2x/safetrace-agent-verification?utm_source=readme&utm_medium=picture)
+
 ## Team members
 
 - Sreekant Saha - sreekantsaha2024@gmail.com
