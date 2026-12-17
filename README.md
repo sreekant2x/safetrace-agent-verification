@@ -66,7 +66,7 @@ docs/     Learning notes, design decisions, references
 report/   The project report and its outline
 ```
 
-
+[![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/sreekant2x/safetrace-agent-verification?utm_source=readme&utm_medium=badge)
 
 ## Team members
 
